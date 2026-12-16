@@ -1,0 +1,2488 @@
+# ============================================================
+# NUMERICAL VERIFICATION OF LOCAL STABILITY OF THE ENDEMIC
+# EQUILIBRIUM FOR THE REVISED OBESITY-DIABETES MODEL
+#
+# HIGH-PRECISION IMPLEMENTATION USING MPMATH
+#
+# Methods:
+# 1. Endemic equilibrium calculation
+# 2. Equilibrium positivity and feasibility verification
+# 3. Equilibrium residual verification
+# 4. Jacobian matrix evaluation
+# 5. Characteristic polynomial calculation
+# 6. Eigenvalue analysis
+# 7. Routh-Hurwitz stability criteria
+# 8. Sensitivity analysis of R0
+# 9. Final consistency verification
+#
+# State order: (S, W, B, F, E, D, C, R)
+#
+# Aggregate parameter coefficients:
+#
+# a   = delta + tau + sigma + mu
+# b   = rho + mu + phi
+# c   = alpha + mu
+# k   = gamma + theta + mu + chi
+# l = mu + lambda
+# m   = psi + mu
+#
+# NOTE:
+# k_D denotes the equilibrium ratio D*/W*.
+# It is NOT the aggregate coefficient k.
+# ============================================================
+
+
+# ============================================================
+# 0. IMPORT REQUIRED LIBRARIES
+# ============================================================
+
+import mpmath as mp
+import pandas as pd
+import matplotlib.pyplot as plt
+
+from IPython.display import display
+
+
+# ============================================================
+# 1. SET ARBITRARY NUMERICAL PRECISION
+# ============================================================
+
+mp.mp.dps = 80
+
+print("=" * 85)
+print("HIGH-PRECISION ENDEMIC EQUILIBRIUM STABILITY ANALYSIS")
+print("=" * 85)
+
+print("Working precision:", mp.mp.dps, "decimal digits")
+
+
+# ============================================================
+# 2. DEFINE MODEL PARAMETERS
+# ============================================================
+
+Lambda_mp = mp.mpf("667.685")
+beta_mp   = mp.mpf("0.87")
+mu_mp     = mp.mpf("0.01")
+delta_mp  = mp.mpf("0.15")
+tau_mp    = mp.mpf("0.10")
+sigma_mp  = mp.mpf("0.35")
+rho_mp    = mp.mpf("0.40")
+phi_mp    = mp.mpf("0.20")
+alpha_mp  = mp.mpf("4.10")
+gamma_mp  = mp.mpf("0.50")
+theta_mp  = mp.mpf("0.01")
+chi_mp    = mp.mpf("0.013")
+lam_mp    = mp.mpf("0.05")
+psi_mp    = mp.mpf("0.35")
+
+# Effective pre-diabetes incidence rate.
+xi_mp = mp.mpf("0.20")
+
+
+# ============================================================
+# 3. DEFINE AGGREGATE MODEL PARAMETER COEFFICIENTS
+# ============================================================
+
+a_mp = (
+    delta_mp + tau_mp + sigma_mp + mu_mp
+)
+
+b_mp = (
+    rho_mp + mu_mp + phi_mp
+)
+
+c_mp = (
+    alpha_mp + mu_mp
+)
+
+k_mp = (
+    gamma_mp + theta_mp + mu_mp + chi_mp
+)
+
+l_mp = (
+    mu_mp + lam_mp
+)
+
+m_mp = (
+    psi_mp + mu_mp
+)
+
+
+# ============================================================
+# 4. DISPLAY AGGREGATE PARAMETER COEFFICIENTS
+# ============================================================
+
+print("\n" + "=" * 85)
+print("AGGREGATE MODEL PARAMETER COEFFICIENTS")
+print("=" * 85)
+
+aggregate_coefficients = {
+    "a": a_mp,
+    "b": b_mp,
+    "c": c_mp,
+    "k": k_mp,
+    "l": l_mp,
+    "m": m_mp
+}
+
+for name, value in aggregate_coefficients.items():
+
+    print(
+        f"{name} =",
+        mp.nstr(value, 40)
+    )
+
+
+# ============================================================
+# 5. CALCULATE THE BASIC REPRODUCTION NUMBER
+# ============================================================
+
+R0_mp = beta_mp / a_mp
+
+print("\n" + "=" * 85)
+print("BASIC REPRODUCTION NUMBER")
+print("=" * 85)
+
+print(
+    "R0 =",
+    mp.nstr(R0_mp, 50)
+)
+
+if R0_mp <= 1:
+
+    raise ValueError(
+        "A positive endemic equilibrium requires R0 > 1. "
+        "Check the model parameters."
+    )
+
+print(
+    "PASS: R0 > 1. The endemic equilibrium can exist."
+)
+
+
+# ============================================================
+# 6. CALCULATE THE ENDEMIC EQUILIBRIUM
+# ============================================================
+
+print("\n" + "=" * 85)
+print("HIGH-PRECISION ENDEMIC EQUILIBRIUM CALCULATION")
+print("=" * 85)
+
+
+# ------------------------------------------------------------
+# 6.1 Calculate the ratio S*/N*
+# ------------------------------------------------------------
+
+p_mp = a_mp / beta_mp
+
+
+# ------------------------------------------------------------
+# 6.2 Calculate the coefficient k_D = D*/W*
+# ------------------------------------------------------------
+
+denominator_mp = (
+    k_mp - (psi_mp * gamma_mp / m_mp)
+)
+
+if denominator_mp <= 0:
+
+    raise ValueError(
+        "The denominator in the endemic equilibrium "
+        "expression for k_D must be positive."
+    )
+
+kD_mp = (
+
+    sigma_mp
+    + (rho_mp * delta_mp / b_mp)
+    + (alpha_mp * xi_mp * p_mp / c_mp)
+
+) / denominator_mp
+
+
+# ------------------------------------------------------------
+# 6.3 Calculate the total population coefficient T
+# ------------------------------------------------------------
+
+T_mp = (
+
+    1
+    + delta_mp / b_mp
+    + tau_mp / mu_mp
+    + xi_mp * p_mp / c_mp
+
+    + kD_mp * (
+
+        1
+        + theta_mp / l_mp
+        + gamma_mp / m_mp
+
+    )
+
+)
+
+
+# ------------------------------------------------------------
+# 6.4 Calculate the mortality coefficient K
+# ------------------------------------------------------------
+
+K_mp = (
+
+    phi_mp * delta_mp / b_mp
+
+    + chi_mp * kD_mp
+
+    + lam_mp * theta_mp * kD_mp / l_mp
+
+)
+
+
+# ------------------------------------------------------------
+# 6.5 Calculate the endemic total population N*
+# ------------------------------------------------------------
+
+N_star_mp = Lambda_mp / (
+
+    mu_mp
+    + (K_mp / T_mp) * (1 - p_mp)
+
+)
+
+
+# ------------------------------------------------------------
+# 6.6 Calculate the endemic overweight population W*
+# ------------------------------------------------------------
+
+W_star_mp = (
+
+    N_star_mp / T_mp
+
+) * (1 - p_mp)
+
+
+# ------------------------------------------------------------
+# 6.7 Calculate the remaining equilibrium compartments
+# ------------------------------------------------------------
+
+S_star_mp = p_mp * N_star_mp
+
+B_star_mp = (
+    delta_mp / b_mp
+) * W_star_mp
+
+F_star_mp = (
+    tau_mp / mu_mp
+) * W_star_mp
+
+E_star_mp = (
+    xi_mp * p_mp / c_mp
+) * W_star_mp
+
+D_star_mp = (
+    kD_mp * W_star_mp
+)
+
+C_star_mp = (
+    theta_mp * kD_mp / l_mp
+) * W_star_mp
+
+R_star_mp = (
+    gamma_mp * kD_mp / m_mp
+) * W_star_mp
+
+
+# ------------------------------------------------------------
+# 6.8 Store equilibrium components in the correct order
+# ------------------------------------------------------------
+
+X_star_mp = [
+
+    S_star_mp,
+    W_star_mp,
+    B_star_mp,
+    F_star_mp,
+    E_star_mp,
+    D_star_mp,
+    C_star_mp,
+    R_star_mp
+
+]
+
+
+# ------------------------------------------------------------
+# 6.9 Calculate the total population from all compartments
+# ------------------------------------------------------------
+
+N_check_mp = mp.fsum(X_star_mp)
+
+
+# ------------------------------------------------------------
+# 6.10 Display equilibrium coefficients
+# ------------------------------------------------------------
+
+print("\nEQUILIBRIUM COEFFICIENTS")
+
+print("p  =", mp.nstr(p_mp, 40))
+print("T  =", mp.nstr(T_mp, 40))
+print("k_D =", mp.nstr(kD_mp, 40))
+print("K  =", mp.nstr(K_mp, 40))
+
+
+# ------------------------------------------------------------
+# 6.11 Display equilibrium components
+# ------------------------------------------------------------
+
+compartments = [
+
+    "S*", "W*", "B*", "F*",
+    "E*", "D*", "C*", "R*"
+
+]
+
+equilibrium_table = pd.DataFrame({
+
+    "Compartment": compartments,
+
+    "Equilibrium value": [
+
+        mp.nstr(value, 40)
+        for value in X_star_mp
+
+    ]
+
+})
+
+print("\nENDEMIC EQUILIBRIUM COMPONENTS")
+
+display(equilibrium_table)
+
+
+print(
+    "\nTotal population N* =",
+    mp.nstr(N_star_mp, 50)
+)
+
+print(
+    "Sum of equilibrium compartments =",
+    mp.nstr(N_check_mp, 50)
+)
+
+print(
+    "Population identity difference =",
+    mp.nstr(N_star_mp - N_check_mp, 40)
+)
+
+
+# ============================================================
+# 7. VERIFY POSITIVITY AND BIOLOGICAL FEASIBILITY
+# ============================================================
+
+print("\n" + "=" * 85)
+print("POSITIVITY AND FEASIBILITY VERIFICATION")
+print("=" * 85)
+
+positive_equilibrium_mp = all(
+    value > 0 for value in X_star_mp
+)
+
+positive_population_mp = (
+    N_star_mp > 0
+)
+
+if positive_equilibrium_mp and positive_population_mp:
+
+    print(
+        "PASS: All eight equilibrium components are positive."
+    )
+
+    print(
+        "PASS: Total equilibrium population is positive."
+    )
+
+    print(
+        "PASS: The endemic equilibrium is biologically feasible."
+    )
+
+else:
+
+    raise ValueError(
+        "FAIL: At least one equilibrium component is non-positive."
+    )
+
+
+population_error_mp = abs(
+    N_star_mp - N_check_mp
+)
+
+print(
+    "Population identity error =",
+    mp.nstr(population_error_mp, 40)
+)
+
+
+# ============================================================
+# 8. DEFINE THE REVISED ODE MODEL USING MPMATH
+# ============================================================
+
+def model_rhs_mp(X):
+
+    S, W, B, F, E, D, C, R = X
+
+    N = mp.fsum(X)
+
+    if N <= 0:
+
+        raise ValueError(
+            "Total population must remain positive."
+        )
+
+    dS = (
+        Lambda_mp
+        - (beta_mp + xi_mp) * S * W / N
+        - mu_mp * S
+    )
+
+    dW = (
+        beta_mp * S * W / N
+        - a_mp * W
+    )
+
+    dB = (
+        delta_mp * W
+        - b_mp * B
+    )
+
+    dF = (
+        tau_mp * W
+        - mu_mp * F
+    )
+
+    dE = (
+        xi_mp * S * W / N
+        - c_mp * E
+    )
+
+    dD = (
+        sigma_mp * W
+        + rho_mp * B
+        + alpha_mp * E
+        + psi_mp * R
+        - k_mp * D
+    )
+
+    dC = (
+        theta_mp * D
+        - l_mp * C
+    )
+
+    dR = (
+        gamma_mp * D
+        - m_mp * R
+    )
+
+    return [
+        dS, dW, dB, dF,
+        dE, dD, dC, dR
+    ]
+
+
+# ============================================================
+# 9. VERIFY ENDEMIC EQUILIBRIUM RESIDUALS
+# ============================================================
+
+residuals_mp = model_rhs_mp(X_star_mp)
+
+print("\n" + "=" * 85)
+print("HIGH-PRECISION EQUILIBRIUM RESIDUAL VERIFICATION")
+print("=" * 85)
+
+equations = [
+    "dS/dt",
+    "dW/dt",
+    "dB/dt",
+    "dF/dt",
+    "dE/dt",
+    "dD/dt",
+    "dC/dt",
+    "dR/dt"
+]
+
+residual_table = pd.DataFrame({
+
+    "Equation": equations,
+
+    "Residual": [
+        mp.nstr(value, 40)
+        for value in residuals_mp
+    ]
+
+})
+
+display(residual_table)
+
+
+max_residual_mp = max(
+    abs(value)
+    for value in residuals_mp
+)
+
+print(
+    "\nMaximum absolute residual =",
+    mp.nstr(max_residual_mp, 50)
+)
+
+
+# ------------------------------------------------------------
+# Residual tolerance
+# ------------------------------------------------------------
+
+residual_tolerance_mp = mp.mpf("1e-60")
+
+residual_pass = (
+    max_residual_mp < residual_tolerance_mp
+)
+
+if residual_pass:
+
+    print(
+        "PASS: The equilibrium satisfies all eight "
+        "model equations to the selected precision."
+    )
+
+else:
+
+    print(
+        "WARNING: The maximum residual exceeds "
+        "the selected tolerance."
+    )
+
+
+# ============================================================
+# 10. CONSTRUCT THE JACOBIAN MATRIX
+# ============================================================
+
+print("\n" + "=" * 85)
+print("HIGH-PRECISION JACOBIAN MATRIX")
+print("=" * 85)
+
+
+# ------------------------------------------------------------
+# Use the high-precision equilibrium calculated above
+# ------------------------------------------------------------
+
+S, W, B, F, E, D, C, R = X_star_mp
+
+N_mp = mp.fsum(X_star_mp)
+
+
+# ------------------------------------------------------------
+# Derivatives of G = SW/N
+# ------------------------------------------------------------
+
+gS_mp = (
+    W * (N_mp - S) / N_mp**2
+)
+
+gW_mp = (
+    S * (N_mp - W) / N_mp**2
+)
+
+gO_mp = (
+    -S * W / N_mp**2
+)
+
+
+# ------------------------------------------------------------
+# Construct the 8 x 8 Jacobian matrix
+#
+# State order: (S, W, B, F, E, D, C, R)
+# ------------------------------------------------------------
+
+J_mp = mp.matrix([
+
+    [
+
+        -(beta_mp + xi_mp) * gS_mp - mu_mp,
+
+        -(beta_mp + xi_mp) * gW_mp,
+
+        -(beta_mp + xi_mp) * gO_mp,
+
+        -(beta_mp + xi_mp) * gO_mp,
+
+        -(beta_mp + xi_mp) * gO_mp,
+
+        -(beta_mp + xi_mp) * gO_mp,
+
+        -(beta_mp + xi_mp) * gO_mp,
+
+        -(beta_mp + xi_mp) * gO_mp
+
+    ],
+
+    [
+
+        beta_mp * gS_mp,
+
+        beta_mp * gW_mp - a_mp,
+
+        beta_mp * gO_mp,
+
+        beta_mp * gO_mp,
+
+        beta_mp * gO_mp,
+
+        beta_mp * gO_mp,
+
+        beta_mp * gO_mp,
+
+        beta_mp * gO_mp
+
+    ],
+
+    [
+        0, delta_mp, -b_mp, 0,
+        0, 0, 0, 0
+    ],
+
+    [
+        0, tau_mp, 0, -mu_mp,
+        0, 0, 0, 0
+    ],
+
+    [
+
+        xi_mp * gS_mp,
+
+        xi_mp * gW_mp,
+
+        xi_mp * gO_mp,
+
+        xi_mp * gO_mp,
+
+        xi_mp * gO_mp - c_mp,
+
+        xi_mp * gO_mp,
+
+        xi_mp * gO_mp,
+
+        xi_mp * gO_mp
+
+    ],
+
+    [
+        0, sigma_mp, rho_mp, 0,
+        alpha_mp, -k_mp, 0, psi_mp
+    ],
+
+    [
+        0, 0, 0, 0,
+        0, theta_mp, -l_mp, 0
+    ],
+
+    [
+        0, 0, 0, 0,
+        0, gamma_mp, 0, -m_mp
+    ]
+
+])
+
+
+# ------------------------------------------------------------
+# Display the Jacobian matrix
+# ------------------------------------------------------------
+
+mp.nprint(J_mp, 30)
+
+
+# ============================================================
+# 11. DEFINE A HIGH-PRECISION MATRIX TRACE FUNCTION
+# ============================================================
+
+def matrix_trace_mp(A):
+
+    return mp.fsum(
+        A[i, i]
+        for i in range(A.rows)
+    )
+
+
+# ============================================================
+# 12. CALCULATE THE CHARACTERISTIC POLYNOMIAL
+#     USING THE FADDEEV-LEVERRIER METHOD
+# ============================================================
+
+print("\n" + "=" * 85)
+print("CHARACTERISTIC POLYNOMIAL")
+print("=" * 85)
+
+
+n = 8
+
+I_mp = mp.eye(n)
+
+B_matrix_mp = I_mp.copy()
+
+coefficients_mp = [
+    mp.mpf(1)
+]
+
+
+for order in range(1, n + 1):
+
+    coefficient_mp = (
+        -matrix_trace_mp(
+            J_mp * B_matrix_mp
+        ) / order
+    )
+
+    coefficients_mp.append(
+        coefficient_mp
+    )
+
+    B_matrix_mp = (
+        J_mp * B_matrix_mp
+        + coefficient_mp * I_mp
+    )
+
+
+print("Characteristic polynomial coefficients:\n")
+
+for index, coefficient in enumerate(coefficients_mp):
+
+    if index == 0:
+
+        print(
+            "Leading coefficient =",
+            mp.nstr(coefficient, 50)
+        )
+
+    else:
+
+        print(
+            f"c{index} =",
+            mp.nstr(coefficient, 50)
+        )
+
+
+# ============================================================
+# 13. CONSTRUCT THE 8 x 8 HURWITZ MATRIX
+# ============================================================
+
+print("\n" + "=" * 85)
+print("HIGH-PRECISION HURWITZ MATRIX")
+print("=" * 85)
+
+
+H_mp = mp.matrix(n, n)
+
+
+for row in range(n):
+
+    for col in range(n):
+
+        index = 2 * col - row + 1
+
+        if 0 <= index <= n:
+
+            H_mp[row, col] = (
+                coefficients_mp[index]
+            )
+
+        else:
+
+            H_mp[row, col] = mp.mpf(0)
+
+
+for row in range(n):
+
+    print([
+        mp.nstr(H_mp[row, col], 20)
+        for col in range(n)
+    ])
+
+
+# ============================================================
+# 14. CALCULATE THE EIGHT ROUTH-HURWITZ DETERMINANTS
+# ============================================================
+
+print("\n" + "=" * 85)
+print("ROUTH-HURWITZ DETERMINANTS")
+print("=" * 85)
+
+
+hurwitz_determinants_mp = []
+
+
+for order in range(1, n + 1):
+
+    leading_submatrix_mp = H_mp[:order, :order]
+
+    determinant_mp = mp.det(
+        leading_submatrix_mp
+    )
+
+    hurwitz_determinants_mp.append(
+        determinant_mp
+    )
+
+
+hurwitz_table = pd.DataFrame({
+
+    "Determinant": [
+        f"Delta_{order}"
+        for order in range(1, n + 1)
+    ],
+
+    "Numerical value": [
+        mp.nstr(value, 50)
+        for value in hurwitz_determinants_mp
+    ],
+
+    "Sign": [
+        "Positive" if value > 0
+        else "Negative" if value < 0
+        else "Zero"
+        for value in hurwitz_determinants_mp
+    ]
+
+})
+
+display(hurwitz_table)
+
+
+# ============================================================
+# 15. VERIFY THE ROUTH-HURWITZ STABILITY CONDITIONS
+# ============================================================
+
+RH_pass = all(
+    determinant > 0
+    for determinant in hurwitz_determinants_mp
+)
+
+
+print("\n" + "=" * 85)
+print("ROUTH-HURWITZ STABILITY VERIFICATION")
+print("=" * 85)
+
+
+for order, determinant in enumerate(
+    hurwitz_determinants_mp,
+    start=1
+):
+
+    print(
+        f"Delta_{order} =",
+        mp.nstr(determinant, 50)
+    )
+
+    if determinant > 0:
+        print("Status: POSITIVE")
+
+    elif determinant < 0:
+        print("Status: NEGATIVE")
+
+    else:
+        print("Status: ZERO")
+
+
+if RH_pass:
+
+    print(
+        "\nPASS: All eight Hurwitz determinants "
+        "are strictly positive."
+    )
+
+    print(
+        "The Routh-Hurwitz criterion confirms "
+        "that all characteristic roots have "
+        "negative real parts."
+    )
+
+else:
+
+    print(
+        "\nFAIL: At least one Hurwitz determinant "
+        "is non-positive."
+    )
+
+    print(
+        "The complete Routh-Hurwitz stability "
+        "criterion is not satisfied."
+    )
+
+
+# ============================================================
+# 16. CALCULATE THE EIGENVALUES USING MPMATH
+# ============================================================
+
+print("\n" + "=" * 85)
+print("HIGH-PRECISION EIGENVALUE ANALYSIS")
+print("=" * 85)
+
+
+eigenvalues_mp = mp.eig(
+    J_mp,
+    left=False,
+    right=False
+)
+
+
+eigenvalue_table = pd.DataFrame({
+
+    "Eigenvalue": [
+        f"lambda_{index}"
+        for index in range(1, n + 1)
+    ],
+
+    "Numerical value": [
+        mp.nstr(value, 40)
+        for value in eigenvalues_mp
+    ],
+
+    "Real part": [
+        mp.nstr(mp.re(value), 40)
+        for value in eigenvalues_mp
+    ],
+
+    "Imaginary part": [
+        mp.nstr(mp.im(value), 40)
+        for value in eigenvalues_mp
+    ]
+
+})
+
+display(eigenvalue_table)
+
+
+max_real_part_mp = max(
+    mp.re(value)
+    for value in eigenvalues_mp
+)
+
+
+print(
+    "\nMaximum eigenvalue real part =",
+    mp.nstr(max_real_part_mp, 50)
+)
+
+
+eigenvalue_pass = (
+    max_real_part_mp < 0
+)
+
+
+if eigenvalue_pass:
+
+    print(
+        "PASS: All eigenvalues have strictly "
+        "negative real parts."
+    )
+
+else:
+
+    print(
+        "FAIL: At least one eigenvalue has "
+        "a non-negative real part."
+    )
+
+
+# ============================================================
+# 17. FINAL HIGH-PRECISION CONSISTENCY CHECK
+# ============================================================
+
+print("\n" + "=" * 85)
+print("FINAL HIGH-PRECISION CONSISTENCY CHECK")
+print("=" * 85)
+
+
+print(
+    "Endemic equilibrium positive:",
+    positive_equilibrium_mp
+)
+
+print(
+    "Total population positive:",
+    positive_population_mp
+)
+
+print(
+    "Population identity verified:",
+    population_error_mp < residual_tolerance_mp
+)
+
+print(
+    "Equilibrium residual verified:",
+    residual_pass
+)
+
+print(
+    "All Hurwitz determinants positive:",
+    RH_pass
+)
+
+print(
+    "All eigenvalues have negative real parts:",
+    eigenvalue_pass
+)
+
+
+if (
+
+    positive_equilibrium_mp
+    and positive_population_mp
+    and population_error_mp < residual_tolerance_mp
+    and residual_pass
+    and RH_pass
+    and eigenvalue_pass
+
+):
+
+    print("\n" + "=" * 85)
+
+    print("FINAL CONCLUSION: SUCCESS")
+
+    print(
+        "The endemic equilibrium is positive "
+        "and biologically feasible."
+    )
+
+    print(
+        "All eight equilibrium residuals satisfy "
+        "the selected high-precision tolerance."
+    )
+
+    print(
+        "All eight Routh-Hurwitz determinants "
+        "are strictly positive."
+    )
+
+    print(
+        "All eight Jacobian eigenvalues have "
+        "negative real parts."
+    )
+
+    print(
+        "\nCONCLUSION: The numerical Routh-Hurwitz "
+        "and eigenvalue analyses both confirm "
+        "local asymptotic stability of the endemic "
+        "equilibrium for the selected parameter set."
+    )
+
+    print("=" * 85)
+
+else:
+
+    print("\n" + "=" * 85)
+
+    print("FINAL CONCLUSION: VERIFICATION FAILED")
+
+    print(
+        "At least one of the equilibrium, residual, "
+        "Routh-Hurwitz, or eigenvalue checks failed."
+    )
+
+    print(
+        "Review the corresponding numerical results "
+        "before drawing a stability conclusion."
+    )
+
+    print("=" * 85)
+
+
+# ============================================================
+# 18. SENSITIVITY ANALYSIS OF THE BASIC REPRODUCTION NUMBER
+#
+# REVISED OBESITY-DIABETES MODEL
+#
+# HIGH-PRECISION CALCULATION USING MPMATH
+# AND BAR CHART VISUALIZATION USING MATPLOTLIB
+# ============================================================
+
+
+# ------------------------------------------------------------
+# 18.1 Recalculate the basic reproduction number
+# ------------------------------------------------------------
+
+R0_sensitivity_mp = beta_mp / a_mp
+
+print("\n" + "=" * 75)
+
+print("SENSITIVITY ANALYSIS OF THE BASIC REPRODUCTION NUMBER")
+
+print("=" * 75)
+
+print(
+    "Basic reproduction number =",
+    mp.nstr(R0_sensitivity_mp, 30)
+)
+
+
+# ------------------------------------------------------------
+# 18.2 Calculate normalized forward sensitivity indices
+# ------------------------------------------------------------
+
+U_beta_mp = mp.mpf("1")
+
+U_delta_mp = -delta_mp / a_mp
+
+U_tau_mp = -tau_mp / a_mp
+
+U_sigma_mp = -sigma_mp / a_mp
+
+U_mu_mp = -mu_mp / a_mp
+
+
+# ------------------------------------------------------------
+# 18.3 Store sensitivity indices
+# ------------------------------------------------------------
+
+sensitivity_indices_mp = {
+
+    r"$\beta$": U_beta_mp,
+
+    r"$\delta$": U_delta_mp,
+
+    r"$\tau$": U_tau_mp,
+
+    r"$\sigma$": U_sigma_mp,
+
+    r"$\mu$": U_mu_mp
+
+}
+
+
+# ------------------------------------------------------------
+# 18.4 Display sensitivity indices
+# ------------------------------------------------------------
+
+print("\n" + "=" * 75)
+
+print("NORMALIZED FORWARD SENSITIVITY INDICES")
+
+print("=" * 75)
+
+
+for parameter, value in sensitivity_indices_mp.items():
+
+    print(
+        parameter,
+        "=",
+        mp.nstr(value, 30)
+    )
+
+
+# ------------------------------------------------------------
+# 18.5 Verify the algebraic consistency identity
+# ------------------------------------------------------------
+
+sensitivity_sum_mp = mp.fsum(
+    sensitivity_indices_mp.values()
+)
+
+print("\nSensitivity index sum =")
+
+print(
+    mp.nstr(sensitivity_sum_mp, 40)
+)
+
+
+consistency_tolerance_mp = (
+    mp.mpf(10) ** (-(mp.mp.dps - 5))
+)
+
+consistency_check = (
+    abs(sensitivity_sum_mp)
+    < consistency_tolerance_mp
+)
+
+
+if consistency_check:
+
+    print(
+        "PASS: The sensitivity indices satisfy "
+        "the analytical consistency identity."
+    )
+
+else:
+
+    print(
+        "WARNING: Check the calculated sensitivity indices."
+    )
+
+
+# ------------------------------------------------------------
+# 18.6 Prepare sensitivity table
+# ------------------------------------------------------------
+
+sensitivity_table = pd.DataFrame({
+
+    "Parameter": list(
+        sensitivity_indices_mp.keys()
+    ),
+
+    "Sensitivity Index": [
+        mp.nstr(value, 15)
+        for value in sensitivity_indices_mp.values()
+    ],
+
+    "Sign": [
+        "Positive" if value > 0
+        else "Negative" if value < 0
+        else "Zero"
+        for value in sensitivity_indices_mp.values()
+    ],
+
+    "Absolute Sensitivity": [
+        mp.nstr(abs(value), 15)
+        for value in sensitivity_indices_mp.values()
+    ]
+
+})
+
+
+print("\n" + "=" * 75)
+
+print("NUMERICAL SENSITIVITY TABLE")
+
+print("=" * 75)
+
+display(sensitivity_table)
+
+
+# ------------------------------------------------------------
+# 18.7 Rank parameters by absolute sensitivity
+# ------------------------------------------------------------
+
+ranked_indices = sorted(
+
+    sensitivity_indices_mp.items(),
+
+    key=lambda item: abs(item[1]),
+
+    reverse=True
+
+)
+
+
+print("\n" + "=" * 75)
+
+print("RANKING OF PARAMETERS BY ABSOLUTE SENSITIVITY")
+
+print("=" * 75)
+
+
+for rank, (parameter, value) in enumerate(
+    ranked_indices,
+    start=1
+):
+
+    print(
+        f"{rank}. {parameter}:",
+        mp.nstr(value, 15)
+    )
+
+
+# ------------------------------------------------------------
+# 18.8 Prepare data for plotting
+# ------------------------------------------------------------
+
+parameters = [
+    item[0]
+    for item in ranked_indices
+]
+
+sensitivity_values = [
+    float(item[1])
+    for item in ranked_indices
+]
+
+
+# ------------------------------------------------------------
+# 18.9 Generate the sensitivity-index bar chart
+# ------------------------------------------------------------
+
+plt.figure(figsize=(10, 6))
+
+bars = plt.barh(
+    parameters,
+    sensitivity_values
+)
+
+plt.axvline(
+    x=0,
+    linestyle="--",
+    linewidth=1
+)
+
+
+for bar, value in zip(
+    bars,
+    sensitivity_values
+):
+
+    width = bar.get_width()
+
+    offset = (
+        0.025 if width >= 0 else -0.025
+    )
+
+    alignment = (
+        "left" if width >= 0 else "right"
+    )
+
+    plt.text(
+
+        width + offset,
+
+        bar.get_y() + bar.get_height() / 2,
+
+        f"{value:+.6f}",
+
+        va="center",
+
+        ha=alignment,
+
+        fontsize=10
+
+    )
+
+
+plt.gca().invert_yaxis()
+
+plt.title(
+    "Sensitivity Indices of the Basic Reproduction Number",
+    fontsize=13
+)
+
+plt.xlabel(
+    "Normalized Forward Sensitivity Index",
+    fontsize=11
+)
+
+plt.ylabel(
+    "Model Parameters",
+    fontsize=11
+)
+
+plt.grid(
+    axis="x",
+    linestyle=":",
+    alpha=0.6
+)
+
+plt.tight_layout()
+
+
+# ------------------------------------------------------------
+# 18.10 Save the sensitivity figure
+# ------------------------------------------------------------
+
+plt.savefig(
+    "R0_Sensitivity_Index_Bar_Chart.png",
+    dpi=600,
+    bbox_inches="tight"
+)
+
+plt.show()
+
+
+# ------------------------------------------------------------
+# 18.11 Final sensitivity analysis verification
+# ------------------------------------------------------------
+
+print("\n" + "=" * 75)
+
+print("FINAL SENSITIVITY ANALYSIS VERIFICATION")
+
+print("=" * 75)
+
+
+print(
+    "R0 =",
+    mp.nstr(R0_sensitivity_mp, 20)
+)
+
+
+print(
+    "Sensitivity consistency check:",
+    consistency_check
+)
+
+
+print(
+    "Most positively sensitive parameter:",
+    max(
+        sensitivity_indices_mp.items(),
+        key=lambda item: item[1]
+    )[0]
+)
+
+
+print(
+    "Most negatively sensitive parameter:",
+    min(
+        sensitivity_indices_mp.items(),
+        key=lambda item: item[1]
+    )[0]
+)
+
+
+print(
+    "Figure saved as:",
+    "R0_Sensitivity_Index_Bar_Chart.png"
+)
+
+
+print("\nSENSITIVITY ANALYSIS COMPLETED SUCCESSFULLY.")
+
+
+
+# =============================================================================
+# OPTIMAL CONTROL ANALYSIS OF AN OBESITY-DIABETES MODEL
+# Corrected 8-compartment model with four intervention controls
+# Complete numerical implementation in ONE Google Colab cell
+# =============================================================================
+
+import numpy as np
+import matplotlib.pyplot as plt
+from scipy.integrate import solve_ivp
+
+np.set_printoptions(precision=8, suppress=True)
+
+# =============================================================================
+# 1. MODEL PARAMETERS
+# =============================================================================
+
+Lambda_ = 667.685
+beta = 0.87
+mu = 0.01
+
+delta = 0.15
+tau = 0.1
+sigma = 0.35
+
+rho = 0.4
+phi = 0.2
+
+alpha = 4.10
+gamma = 0.50
+theta = 0.01
+
+chi = 0.013
+lam = 0.05
+psi = 0.35
+
+# Effective pre-diabetes incidence rate.
+xi = 0.20
+
+# Derived parameters
+a = delta + tau + sigma + mu
+b = rho + mu + phi
+c = alpha + mu
+k = gamma + theta + mu + chi
+l = mu + lam
+m = psi + mu
+
+# Basic reproduction number
+R0 = beta / a
+
+print("=" * 75)
+print("MODEL PARAMETERS AND BASIC REPRODUCTION NUMBER")
+print("=" * 75)
+
+print(f"a = {a:.8f}")
+print(f"b = {b:.8f}")
+print(f"c = {c:.8f}")
+print(f"k = {k:.8f}")
+print(f"l= {l:.8f}")
+print(f"m = {m:.8f}")
+print(f"xi = {xi:.8f}")
+print(f"Basic reproduction number R0 = {R0:.8f}")
+
+
+# =============================================================================
+# 2. INITIAL CONDITIONS AND SIMULATION SETTINGS
+# =============================================================================
+
+# State order: [S, W, B, F, E, D, C, R]
+
+X0 = np.array([
+    500.0,  # S: susceptible/obesity-prone
+    200.0,  # W: overweight
+    100.0,  # B: obese
+    50.0,   # F: physically fit
+    80.0,   # E: pre-diabetic
+    50.0,   # D: diabetic without complications
+    20.0,   # C: diabetic with complications
+    10.0    # R: remission
+])
+
+N0 = np.sum(X0)
+
+T = 10.0
+dt = 0.015625
+
+number_steps = int(round(T / dt))
+time = np.linspace(0.0, T, number_steps + 1)
+
+dt = time[1] - time[0]
+
+print("\nInitial population:", N0)
+print("Simulation period:", T)
+print("Time step:", dt)
+print("Number of time points:", len(time))
+
+
+# =============================================================================
+# 3. OBJECTIVE FUNCTION WEIGHTS
+# =============================================================================
+
+# Disease-burden weights
+A1 = 2.0
+A2 = 6.0
+A3 = 6.0
+A4 = 8.0
+
+# Intervention-cost weights
+G1 = 10.0
+G2 = 20.0
+G3 = 20.0
+G4 = 40.0
+
+A = np.array([A1, A2, A3, A4])
+Gcost = np.array([G1, G2, G3, G4])
+
+if np.any(A <= 0) or np.any(Gcost <= 0):
+    raise ValueError("All objective weights must be positive.")
+
+print("\nDisease-burden weights:", A)
+print("Intervention-cost weights:", Gcost)
+
+
+
+# =============================================================================
+# 4. UNCONTROLLED EIGHT-COMPARTMENT MODEL
+# =============================================================================
+
+def uncontrolled_model(t, X):
+
+    S, W, B, F, E, D, C, R = X
+
+    N = np.sum(X)
+
+    if N <= 0:
+        raise ValueError("Total population must remain positive.")
+
+    G = S * W / N
+
+    dS = Lambda_ - (beta + xi) * G - mu * S
+
+    dW = beta * G - (delta + tau + sigma + mu) * W
+
+    dB = delta * W - (rho + mu + phi) * B
+
+    dF = tau * W - mu * F
+
+    dE = xi * G - (alpha + mu) * E
+
+    dD = (
+        sigma * W + rho * B + alpha * E + psi * R
+        - (gamma + theta + mu + chi) * D
+    )
+
+    dC = theta * D - (mu + lam) * C
+
+    dR = gamma * D - (psi + mu) * R
+
+    return np.array([dS, dW, dB, dF, dE, dD, dC, dR])
+
+
+# Solve uncontrolled system
+sol_uncontrolled = solve_ivp(
+    uncontrolled_model,
+    [0, T],
+    X0,
+    t_eval=time,
+    method="DOP853",
+    rtol=1e-9,
+    atol=1e-11
+)
+
+if not sol_uncontrolled.success:
+    raise RuntimeError(sol_uncontrolled.message)
+
+X_uncontrolled = sol_uncontrolled.y.T
+
+print("\nUncontrolled model solved successfully.")
+
+
+# =============================================================================
+# 5. CONTROLLED EIGHT-COMPARTMENT MODEL
+# =============================================================================
+
+# Controls:
+# u1: treatment and recovery intervention
+# u2: dietary regulation and reduction of effective transmission
+# u3: prevention of progression from overweight to obesity
+# u4: prevention of diabetic complications
+
+def controlled_model(t, X, U):
+
+    S, W, B, F, E, D, C, R = X
+
+    u1, u2, u3, u4 = U
+
+    N = np.sum(X)
+
+    if N <= 0:
+        raise ValueError("Total population must remain positive.")
+
+    G = S * W / N
+
+    p = 1.0 - u2
+    h = 1.0 - u3
+    r = 1.0 - u4
+
+    dS = Lambda_ - (beta * p + xi) * G - mu * S
+
+    dW = beta * p * G - (delta * h + tau + sigma + mu) * W
+
+    dB = delta * h * W - (rho + mu + phi) * B
+
+    dF = tau * W - mu * F
+
+    dE = xi * G - (alpha + mu) * E
+
+    dD = (
+        sigma * W + rho * B + alpha * E + psi * R
+        - (gamma + u1 + theta * r + mu + chi) * D
+    )
+
+    dC = theta * r * D - (mu + lam) * C
+
+    dR = (gamma + u1) * D - (psi + mu) * R
+
+    return np.array([dS, dW, dB, dF, dE, dD, dC, dR])
+
+
+# =============================================================================
+# 6. ANALYTICAL JACOBIAN OF THE CONTROLLED MODEL
+# =============================================================================
+
+def state_jacobian(X, U):
+
+    S, W, B, F, E, D, C, R = X
+
+    u1, u2, u3, u4 = U
+
+    N = np.sum(X)
+
+    if N <= 0:
+        raise ValueError("Total population must remain positive.")
+
+    G = S * W / N
+
+    # Derivatives of G = SW/N
+    gS = W * (N - S) / N**2
+    gW = S * (N - W) / N**2
+    gOther = -G / N
+
+    p = 1.0 - u2
+    h = 1.0 - u3
+    r = 1.0 - u4
+
+    beta_eff = beta * p
+    delta_eff = delta * h
+
+    J = np.zeros((8, 8))
+
+    # Row 1: dS/dt
+    J[0, 0] = -(beta_eff + xi) * gS - mu
+    J[0, 1] = -(beta_eff + xi) * gW
+
+    J[0, 2:] = -(beta_eff + xi) * gOther
+
+    # Row 2: dW/dt
+    J[1, 0] = beta_eff * gS
+    J[1, 1] = beta_eff * gW - (delta_eff + tau + sigma + mu)
+
+    J[1, 2:] = beta_eff * gOther
+
+    # Row 3: dB/dt
+    J[2, 1] = delta_eff
+    J[2, 2] = -(rho + mu + phi)
+
+    # Row 4: dF/dt
+    J[3, 1] = tau
+    J[3, 3] = -mu
+
+    # Row 5: dE/dt
+    J[4, 0] = xi * gS
+    J[4, 1] = xi * gW
+
+    J[4, 2:] = xi * gOther
+    J[4, 4] -= alpha + mu
+
+    # Row 6: dD/dt
+    J[5, 1] = sigma
+    J[5, 2] = rho
+    J[5, 4] = alpha
+
+    J[5, 5] = -(gamma + u1 + theta * r + mu + chi)
+    J[5, 7] = psi
+
+    # Row 7: dC/dt
+    J[6, 5] = theta * r
+    J[6, 6] = -(mu + lam)
+
+    # Row 8: dR/dt
+    J[7, 5] = gamma + u1
+    J[7, 7] = -(psi + mu)
+
+    return J
+
+# ============================================================
+# VALIDATE ANALYTICAL JACOBIAN USING FINITE DIFFERENCES
+# ============================================================
+
+def finite_difference_jacobian(X, U):
+
+    n = len(X)
+    J_fd = np.zeros((n, n))
+
+    for j in range(n):
+
+        h = 1e-6 * max(1.0, abs(X[j]))
+
+        X_plus = X.copy()
+        X_minus = X.copy()
+
+        X_plus[j] += h
+        X_minus[j] -= h
+
+        f_plus = controlled_model(0.0, X_plus, U)
+        f_minus = controlled_model(0.0, X_minus, U)
+
+        J_fd[:, j] = (f_plus - f_minus) / (2.0 * h)
+
+    return J_fd
+
+
+# Test at the initial population and an admissible control
+U_test = np.array([0.2, 0.3, 0.2, 0.1])
+
+J_analytical = state_jacobian(X0, U_test)
+
+J_numerical = finite_difference_jacobian(X0, U_test)
+
+J_error = np.max(np.abs(J_analytical - J_numerical))
+
+print("\nJACOBIAN VALIDATION")
+print("Maximum absolute Jacobian error:", J_error)
+
+print(
+    "Jacobian validation:",
+    "PASSED" if J_error < 1e-5 else "REQUIRES INVESTIGATION"
+)
+
+
+# =============================================================================
+# 7. ADJOINT SYSTEM
+# =============================================================================
+
+def adjoint_model(t, Y, X, U):
+
+    # State Jacobian
+    J = state_jacobian(X, U)
+
+    # Gradient of disease-burden objective:
+    # L = A1*W + A2*B + A3*D + A4*C
+    #     + 0.5*(G1*u1^2 + G2*u2^2 + G3*u3^2 + G4*u4^2)
+
+    grad_L = np.array([
+        0.0,
+        A1,
+        A2,
+        0.0,
+        0.0,
+        A3,
+        A4,
+        0.0
+    ])
+
+    # Pontryagin adjoint equation
+    return -J.T @ Y - grad_L
+
+
+# =============================================================================
+# 8. OPTIMAL CONTROL CHARACTERIZATION
+# =============================================================================
+
+def update_controls(X, Y):
+
+    S = X[:, 0]
+    W = X[:, 1]
+    D = X[:, 5]
+
+    N = np.sum(X, axis=1)
+
+    G = S * W / N
+
+    lam1 = Y[:, 0]
+    lam2 = Y[:, 1]
+    lam3 = Y[:, 2]
+    lam6 = Y[:, 5]
+    lam7 = Y[:, 6]
+    lam8 = Y[:, 7]
+
+    # Optimal control expressions
+    u1 = D * (lam6 - lam8) / G1
+
+    u2 = beta * G * (lam2 - lam1) / G2
+
+    u3 = delta * W * (lam3 - lam2) / G3
+
+    u4 = theta * D * (lam7 - lam6) / G4
+
+    # Projection onto admissible interval [0,1]
+    U_new = np.column_stack([
+        np.clip(u1, 0.0, 1.0),
+        np.clip(u2, 0.0, 1.0),
+        np.clip(u3, 0.0, 1.0),
+        np.clip(u4, 0.0, 1.0)
+    ])
+
+    return U_new
+
+
+# =============================================================================
+# 9. INTERPOLATION FUNCTION
+# =============================================================================
+
+def interpolate_trajectory(t, grid, values):
+
+    return np.array([
+        np.interp(t, grid, values[:, j])
+        for j in range(values.shape[1])
+    ])
+
+
+# =============================================================================
+# 10. FORWARD-BACKWARD SWEEP METHOD
+# =============================================================================
+
+def forward_backward_sweep(
+    max_iter=500,
+    tolerance=1e-6,
+    relaxation=0.5
+):
+
+    n = len(time)
+
+    # Initial guess for the four controls
+    U = np.zeros((n, 4))
+
+    convergence_history = []
+
+    converged = False
+
+    X = None
+    Y = None
+
+    print("\n" + "=" * 75)
+    print("FORWARD-BACKWARD SWEEP METHOD")
+    print("=" * 75)
+
+    for iteration in range(max_iter):
+
+        U_old = U.copy()
+
+        # -----------------------------------------------------
+        # STEP 1: FORWARD SOLUTION OF STATE SYSTEM
+        # -----------------------------------------------------
+
+        def state_rhs(t, X):
+
+            U_t = interpolate_trajectory(t, time, U)
+
+            return controlled_model(t, X, U_t)
+
+        state_solution = solve_ivp(
+            state_rhs,
+            [0, T],
+            X0,
+            t_eval=time,
+            method="DOP853",
+            rtol=1e-8,
+            atol=1e-10
+        )
+
+        if not state_solution.success:
+            raise RuntimeError(state_solution.message)
+
+        X = state_solution.y.T
+
+        # -----------------------------------------------------
+        # STEP 2: BACKWARD SOLUTION OF ADJOINT SYSTEM
+        # -----------------------------------------------------
+
+        YT = np.zeros(8)
+
+        def adjoint_rhs(t, Y):
+
+            X_t = interpolate_trajectory(t, time, X)
+
+            U_t = interpolate_trajectory(t, time, U)
+
+            return adjoint_model(t, Y, X_t, U_t)
+
+        adjoint_solution = solve_ivp(
+            adjoint_rhs,
+            [T, 0],
+            YT,
+            t_eval=time[::-1],
+            method="DOP853",
+            rtol=1e-8,
+            atol=1e-10
+        )
+
+        if not adjoint_solution.success:
+            raise RuntimeError(adjoint_solution.message)
+
+        # Reverse to restore increasing time order
+        Y = adjoint_solution.y.T[::-1]
+
+        # -----------------------------------------------------
+        # STEP 3: UPDATE OPTIMAL CONTROLS
+        # -----------------------------------------------------
+
+        U_candidate = update_controls(X, Y)
+
+        # Calculate the actual fixed-point residual BEFORE relaxation
+        raw_error = np.max(np.abs(U_candidate - U_old))
+
+        # Apply relaxation
+        U = (
+            relaxation * U_candidate
+            + (1.0 - relaxation) * U_old
+        )
+
+        # -----------------------------------------------------
+        # STEP 4: CHECK CONVERGENCE
+        # -----------------------------------------------------
+
+        error = raw_error
+
+        convergence_history.append(error)
+
+        if iteration % 10 == 0:
+
+            print(
+                f"Iteration {iteration + 1:4d} | "
+                f"Fixed-point residual = {error:.8e}"
+            )
+
+        if error < tolerance:
+
+            converged = True
+
+            print(
+                f"\nConvergence achieved at iteration "
+                f"{iteration + 1}."
+            )
+
+            break
+
+    if not converged:
+
+        print(
+            "\nWARNING: Maximum iteration count reached "
+            "without satisfying the convergence tolerance."
+        )
+    # ---------------------------------------------------------
+    # FINAL FORWARD SOLUTION USING UPDATED CONTROLS
+    # ---------------------------------------------------------
+
+    def final_state_rhs(t, X):
+
+        U_t = interpolate_trajectory(t, time, U)
+
+        return controlled_model(t, X, U_t)
+
+    final_solution = solve_ivp(
+        final_state_rhs,
+        [0, T],
+        X0,
+        t_eval=time,
+        method="DOP853",
+        rtol=1e-9,
+        atol=1e-11
+    )
+
+    if not final_solution.success:
+        raise RuntimeError(final_solution.message)
+
+    X_final = final_solution.y.T
+
+    return X_final, U, convergence_history, converged
+
+
+# Run FBSM
+X_controlled, U_optimal, convergence_history, converged = (
+    forward_backward_sweep()
+)
+
+print("\nForward-backward sweep completed.")
+print("Convergence status:", converged)
+
+
+# ============================================================
+# FINAL BACKWARD SOLUTION FOR THE ADJOINT VARIABLES
+# ============================================================
+
+def final_adjoint_rhs(t, Y):
+
+    X_t = interpolate_trajectory(t, time, X_controlled)
+    U_t = interpolate_trajectory(t, time, U_optimal)
+
+    return adjoint_model(t, Y, X_t, U_t)
+
+
+final_adjoint_solution = solve_ivp(
+    final_adjoint_rhs,
+    [T, 0],
+    np.zeros(8),
+    t_eval=time[::-1],
+    method="DOP853",
+    rtol=1e-9,
+    atol=1e-11
+)
+
+if not final_adjoint_solution.success:
+    raise RuntimeError(final_adjoint_solution.message)
+
+# Reverse the solution to match the ascending time array
+Y_final = final_adjoint_solution.y.T[::-1]
+
+
+# ============================================================
+# DIAGNOSTIC: WHY IS OBESITY-PREVENTION CONTROL ZERO?
+# ============================================================
+
+W = X_controlled[:, 1]
+
+lambda_W = Y_final[:, 1]
+lambda_B = Y_final[:, 2]
+
+adjoint_difference = lambda_B - lambda_W
+
+raw_u3 = (
+    delta * W * adjoint_difference / G3
+)
+
+projected_u3 = np.clip(raw_u3, 0.0, 1.0)
+
+print("\nOBESITY-PREVENTION CONTROL DIAGNOSTICS")
+print("=" * 55)
+
+print(
+    "Minimum adjoint difference:",
+    np.min(adjoint_difference)
+)
+
+print(
+    "Maximum adjoint difference:",
+    np.max(adjoint_difference)
+)
+
+print(
+    "Minimum unconstrained u3:",
+    np.min(raw_u3)
+)
+
+print(
+    "Maximum unconstrained u3:",
+    np.max(raw_u3)
+)
+
+print(
+    "Maximum projected u3:",
+    np.max(projected_u3)
+)
+
+print(
+    "Number of positive adjoint differences:",
+    np.sum(adjoint_difference > 1e-10)
+)
+
+print(
+    "Number of positive optimal controls:",
+    np.sum(projected_u3 > 1e-8)
+)
+
+# =============================================================================
+# 11. PLOT THE FOUR OPTIMAL CONTROL PROFILES
+# =============================================================================
+
+control_names = [
+    r"$u_1(t)$: Treatment",
+    r"$u_2(t)$: Dietary intervention",
+    r"$u_3(t)$: Obesity prevention",
+    r"$u_4(t)$: Complication prevention"
+]
+
+fig, axes = plt.subplots(2, 2, figsize=(13, 8))
+
+for i, ax in enumerate(axes.flat):
+
+    ax.plot(
+        time,
+        U_optimal[:, i],
+        linewidth=2
+    )
+
+    ax.set_title(control_names[i])
+    ax.set_xlabel("Time(years)")
+    ax.set_ylabel("Control intensity")
+    ax.set_ylim(-0.05, 1.05)
+    ax.grid(False)
+
+plt.suptitle("Optimal Control Profiles", fontsize=15)
+plt.tight_layout()
+plt.show()
+
+
+# =============================================================================
+# 12. COMPARE CONTROLLED AND UNCONTROLLED POPULATION TRAJECTORIES
+# =============================================================================
+
+state_names = [
+    "Susceptible (S)",
+    "Overweight (W)",
+    "Obese (B)",
+    "Physically fit (F)",
+    "Pre-diabetic (E)",
+    "Diabetic (D)",
+    "Complications (C)",
+    "Remission (R)"
+]
+
+fig, axes = plt.subplots(4, 2, figsize=(14, 16))
+
+for i, ax in enumerate(axes.flat):
+
+    ax.plot(
+        time,
+        X_uncontrolled[:, i],
+        label="Uncontrolled",
+        linewidth=2
+    )
+
+    ax.plot(
+        time,
+        X_controlled[:, i],
+        label="Controlled",
+        linestyle="--",
+        linewidth=2
+    )
+
+    ax.set_title(state_names[i])
+    ax.set_xlabel("Time(years)")
+    ax.set_ylabel("Population")
+    ax.legend()
+    ax.grid(False)
+
+plt.suptitle(
+    "Comparison of Controlled and Uncontrolled Population Dynamics",
+    fontsize=15
+)
+
+plt.tight_layout()
+plt.show()
+
+
+# =============================================================================
+# 13. CALCULATE CUMULATIVE DISEASE-BURDEN REDUCTIONS
+# =============================================================================
+
+compartments = {
+    "Overweight (W)": 1,
+    "Obese (B)": 2,
+    "Diabetic (D)": 5,
+    "Complications (C)": 6
+}
+
+print("\n" + "=" * 75)
+print("CUMULATIVE DISEASE-BURDEN REDUCTIONS")
+print("=" * 75)
+
+reduction_results = {}
+
+for name, index in compartments.items():
+
+    uncontrolled_auc = np.trapezoid(
+        X_uncontrolled[:, index],
+        time
+    )
+
+    controlled_auc = np.trapezoid(
+        X_controlled[:, index],
+        time
+    )
+
+    if uncontrolled_auc > 0:
+
+        reduction = (
+            (uncontrolled_auc - controlled_auc)
+            / uncontrolled_auc
+        ) * 100
+
+    else:
+
+        reduction = np.nan
+
+    reduction_results[name] = reduction
+
+    print(f"\n{name}")
+
+    print(f"Uncontrolled cumulative burden: {uncontrolled_auc:.8f}")
+
+    print(f"Controlled cumulative burden:   {controlled_auc:.8f}")
+
+    print(f"Percentage reduction: {reduction:.6f}%")
+
+
+# =============================================================================
+# 14. EVALUATE OBJECTIVE FUNCTIONAL AND INTERVENTION COSTS
+# =============================================================================
+
+def calculate_objective(X, U):
+
+    W = X[:, 1]
+    B = X[:, 2]
+    D = X[:, 5]
+    C = X[:, 6]
+
+    # Disease-burden component
+    burden_integrand = (
+        A1 * W
+        + A2 * B
+        + A3 * D
+        + A4 * C
+    )
+
+    J_burden = np.trapezoid(
+        burden_integrand,
+        time
+    )
+
+    # Intervention-cost component
+    control_integrand = 0.5 * (
+        G1 * U[:, 0]**2
+        + G2 * U[:, 1]**2
+        + G3 * U[:, 2]**2
+        + G4 * U[:, 3]**2
+    )
+
+    J_control = np.trapezoid(
+        control_integrand,
+        time
+    )
+
+    J_total = J_burden + J_control
+
+    return J_burden, J_control, J_total
+
+
+# Uncontrolled objective
+U_zero = np.zeros((len(time), 4))
+
+Jb_uncontrolled, Jc_uncontrolled, J_uncontrolled = (
+    calculate_objective(X_uncontrolled, U_zero)
+)
+
+# Controlled objective
+Jb_controlled, Jc_controlled, J_controlled = (
+    calculate_objective(X_controlled, U_optimal)
+)
+
+print("\n" + "=" * 75)
+print("OBJECTIVE FUNCTIONAL RESULTS")
+print("=" * 75)
+
+print("\nUNCONTROLLED MODEL")
+
+print(f"Disease burden: {Jb_uncontrolled:.8f}")
+print(f"Intervention cost: {Jc_uncontrolled:.8f}")
+print(f"Total objective: {J_uncontrolled:.8f}")
+
+print("\nCONTROLLED MODEL")
+
+print(f"Disease burden: {Jb_controlled:.8f}")
+print(f"Intervention cost: {Jc_controlled:.8f}")
+print(f"Total objective: {J_controlled:.8f}")
+
+print("\nOBJECTIVE COMPARISON")
+
+print(
+    f"Difference (uncontrolled - controlled): "
+    f"{J_uncontrolled - J_controlled:.8f}"
+)
+
+
+# =============================================================================
+# 15. NUMERICAL VALIDATION
+# =============================================================================
+
+print("\n" + "=" * 75)
+print("NUMERICAL VALIDATION")
+print("=" * 75)
+
+# 15.1 Positivity
+minimum_controlled = np.min(X_controlled)
+minimum_uncontrolled = np.min(X_uncontrolled)
+
+print("\n1. POSITIVITY")
+
+print("Minimum controlled state:", minimum_controlled)
+
+print(
+    "Controlled states nonnegative within tolerance:",
+    minimum_controlled >= -1e-7
+)
+
+print("Minimum uncontrolled state:", minimum_uncontrolled)
+
+print(
+    "Uncontrolled states nonnegative within tolerance:",
+    minimum_uncontrolled >= -1e-7
+)
+
+
+# 15.2 Control bounds
+print("\n2. CONTROL BOUNDS")
+
+print("Minimum control:", np.min(U_optimal))
+print("Maximum control:", np.max(U_optimal))
+
+print(
+    "All controls within [0,1]:",
+    np.all(U_optimal >= -1e-10)
+    and np.all(U_optimal <= 1.0 + 1e-10)
+)
+
+
+# 15.3 Total population
+N_controlled = np.sum(X_controlled, axis=1)
+N_uncontrolled = np.sum(X_uncontrolled, axis=1)
+
+print("\n3. TOTAL POPULATION")
+
+print("Initial population:", N_controlled[0])
+
+print("Final controlled population:", N_controlled[-1])
+
+print("Final uncontrolled population:", N_uncontrolled[-1])
+
+print("Maximum controlled population:", np.max(N_controlled))
+
+
+# 15.4 Population balance equation
+#
+# N' = Lambda - mu*N - phi*B - chi*D - lam*C
+
+population_rhs = (
+    Lambda_
+    - mu * N_controlled
+    - phi * X_controlled[:, 2]
+    - chi * X_controlled[:, 5]
+    - lam * X_controlled[:, 6]
+)
+
+# Compare numerical derivative with analytical population equation
+population_derivative = np.gradient(N_controlled, time)
+
+population_balance_error = np.max(
+    np.abs(population_derivative - population_rhs)
+)
+
+print("\n4. POPULATION BALANCE")
+
+print(
+    "Maximum difference between numerical and analytical "
+    "population derivatives:",
+    population_balance_error
+)
+
+print(
+    "Note: This difference is a numerical diagnostic and "
+    "depends on the time grid."
+)
+
+
+# 15.5 FBSM convergence
+print("\n5. FBSM CONVERGENCE")
+
+print("Converged:", converged)
+
+if len(convergence_history) > 0:
+
+    print(
+        "Final maximum control difference:",
+        convergence_history[-1]
+    )
+
+
+# =============================================================================
+# 16. PLOT FBSM CONVERGENCE HISTORY
+# =============================================================================
+
+plt.figure(figsize=(9, 5))
+
+plt.semilogy(
+    range(1, len(convergence_history) + 1),
+    convergence_history,
+    linewidth=2
+)
+
+plt.xlabel("Iteration")
+plt.ylabel("Maximum control difference")
+
+plt.title("Forward-Backward Sweep Convergence History")
+
+plt.grid(False)
+plt.tight_layout()
+plt.show()
+
+
+# =============================================================================
+# 17. FINAL SUMMARY
+# =============================================================================
+
+print("\n" + "=" * 75)
+print("FINAL NUMERICAL SUMMARY")
+print("=" * 75)
+
+print(f"Basic reproduction number R0: {R0:.8f}")
+
+print(f"Initial total population: {N0:.4f}")
+
+print(f"Final uncontrolled population: {N_uncontrolled[-1]:.4f}")
+
+print(f"Final controlled population: {N_controlled[-1]:.4f}")
+
+print(f"FBSM convergence achieved: {converged}")
+
+print(f"Uncontrolled objective: {J_uncontrolled:.8f}")
+
+print(f"Controlled objective: {J_controlled:.8f}")
+
+print("\nPercentage reductions in cumulative disease burden:")
+
+for name, value in reduction_results.items():
+
+    print(f"{name}: {value:.6f}%")
+
+print("\nNumerical analysis completed.")
+print("=" * 75)
